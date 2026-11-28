@@ -68,7 +68,7 @@ These come from [AGENTS.md](AGENTS.md) and the ADRs. Reviews check them.
 
 ## 3. Decisions (enforce these)
 
-These were decided by the backend lead and are recorded with their reasons as ADR-008 to ADR-017 in [docs/decisions.md](docs/decisions.md). Build exactly to them. If one turns out to be wrong in practice, raise it with Daniel instead of working around it.
+These were decided by the backend lead and are recorded with their reasons as ADR-008 to ADR-017 in [docs/decisions.md](docs/decisions.md). Build exactly to them. If one turns out to be wrong in practice, raise it with Daniel instead of working around it unknowingly.
 
 ### 3.1 Cross-slice
 
@@ -195,7 +195,7 @@ Part 1, done by Daniel on `dev-onuchukwu` (pushed, waiting for a PR into `develo
 - [x] Tests in `shared/tests/test_storage.py`: `public_media` points at the configured bucket and its URLs are unsigned, while `cover_images` and `magazine_pdfs` stay signed.
 - [x] Add `S3_PUBLIC_MEDIA_BUCKET` to the CI env in `.github/workflows/ci.yml`.
 - [x] Record the decisions as ADR-008 to ADR-017 in `docs/decisions.md`, and update the README env table.
-- [ ] Open the PR from `dev-onuchukwu` into `development` and merge it.
+- [x] Open the PR from `dev-onuchukwu` into `development` and merge it.
 
 Part 2, owner to be assigned:
 
