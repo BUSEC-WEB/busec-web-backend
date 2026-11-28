@@ -103,7 +103,7 @@ ADR - Alternative Dispute Resolution.
 
 ## ADR-007: S3-compatible object storage for uploads
 
-**Status:** Accepted. The production provider is still to be chosen.
+**Status:** Accepted. The production provider is still to be chosen. "Buckets are private" is partly superseded by ADR-008, and image compression is decided in ADR-009.
 
 **Context.** The PRD says media should live in a managed service, not on the server (PRD §7), and notes that large e-magazine PDFs may need separate file storage (PRD §9). Hosting free tiers often have temporary disks that are wiped on redeploy.
 
@@ -125,3 +125,166 @@ ADR - Alternative Dispute Resolution.
 - Every environment, CI included, must set the `S3_*` variables. CI uses placeholders because tests never contact storage.
 - A signed URL stops working after an hour, so clients ask the API for a fresh one instead of storing it.
 - Image compression and resizing (PRD §6, mobile first) are not handled by plain S3 storage. A later decision covers them if needed.
+
+## ADR-008: A public bucket for public images
+
+**Status:** Accepted. Partly supersedes ADR-007 ("Buckets are private").
+
+**Context.** The rich text editor puts an image's URL straight into the post's HTML body. ADR-007's buckets are private, and their signed URLs expire after an hour, so an image saved in a body would break an hour later. Committee photos are also public and rarely change.
+
+**Decision.**
+
+- A third bucket, alias `public_media` (`S3_PUBLIC_MEDIA_BUCKET`), allows public reads. Its storage sets `querystring_auth: False`, so its URLs are permanent and unsigned.
+- It holds images inside post bodies (through a `Media` model in the content slice) and committee photos (under `committee/`).
+- `magazine_pdfs` and `cover_images` stay private, with signed URLs.
+
+**Consequences.**
+
+- Anything stored in `public_media` can be read by anyone with the URL. Only content that is meant to be public goes there.
+- The bucket must be created with a public-read policy, in the MinIO console for dev and the provider's dashboard for production. Without that policy, the URLs return 403.
+- Every environment, CI included, must set `S3_PUBLIC_MEDIA_BUCKET`.
+
+## ADR-009: Images are compressed in the backend and need alt text
+
+**Status:** Accepted.
+
+**Context.** The PRD is mobile first, with pages usable in under 3 seconds on 4G (PRD §2, §6), and photos from phones are often 3–6 MB. Plain S3 storage doesn't resize images (ADR-007). The PRD also requires alt text on images (PRD §6).
+
+**Decision.**
+
+- Uploaded images are resized with **Pillow** to at most 1600px wide and re-encoded at about 80% quality. Files that aren't real images are rejected.
+- The resize helper lives in `shared/`, because content and committee both use it (ADR-002).
+- Alt text is required: `Post.cover_alt_text` whenever a cover image is set, and `Media.alt_text` on every inline image.
+
+**Consequences.**
+
+- Pillow is an approved dependency.
+- The result doesn't depend on which storage provider we choose, and uploads made through Swagger or the admin get compressed too.
+- The API refuses an image that has no alt text.
+
+## ADR-010: Post categories are a model
+
+**Status:** Accepted. Answers PRD §14, open question 6.
+
+**Context.** Readers browse by category at launch (PRD §4.2, §5.1). A free-text `category` lets "Campus News" and "campus news" split into two categories. The next tenure must be able to manage the site without developers (PRD §2).
+
+**Decision.** A `Category` model (`name`, `slug`) in the content slice, managed in Django admin. `Post.category` becomes a foreign key to it.
+
+**Consequences.**
+
+- Site admins add or rename categories without a code change.
+- The public API lists the categories, and the frontend builds its menu from that list.
+
+## ADR-011: Post bodies are stored as sanitised HTML
+
+**Status:** Accepted.
+
+**Context.** The rich text editor (TipTap or CKEditor, PRD §7) produces HTML. Storing it unchecked would let someone inject a `<script>` that runs for every reader. PRD §6 requires security to be enforced on the backend.
+
+**Decision.** `Post.body` is HTML, cleaned on save with **nh3** so that only safe formatting tags and attributes remain.
+
+**Consequences.**
+
+- nh3 is an approved dependency.
+- The frontend can render the body directly, whichever editor it picks.
+- The cleaning rules must keep the line breaks and spacing in poems and literature (PRD §5.1), and a test must check this.
+
+## ADR-012: Posts have a slug that is frozen once published
+
+**Status:** Accepted.
+
+**Context.** Articles are shared on WhatsApp and X, so URLs should be clean and readable (PRD §6). If a shared URL changes, the old link breaks.
+
+**Decision.**
+
+- Every post has a `slug` made from its title, unique across all posts.
+- The slug updates while the post is a draft and never changes once it is published.
+- Public endpoints look posts up by slug.
+
+**Consequences.**
+
+- Two posts with the same title get distinct slugs (clashes are resolved automatically).
+- Editing the title of a published post does not change its URL.
+
+## ADR-013: Published posts are edited in place, with no unpublish step
+
+**Status:** Accepted. Extends ADR-003 and ADR-004.
+
+**Context.** ADR-004 already lets executives edit any post in any status, so typos on live posts can be fixed. The workflow in `features/content/services.py` treats "published" as final. Soft delete (ADR-005) already removes a post from public view in a way that can be undone.
+
+**Decision.** Executives edit published posts in place. There is no transition from published back to draft. To take a post down, an executive soft-deletes it and can restore it later.
+
+**Consequences.**
+
+- The state machine stays at three states and three transitions.
+- If BUSEC later wants published posts sent back for rework, a new ADR adds an unpublish transition.
+
+## ADR-014: Committee member data
+
+**Status:** Accepted.
+
+**Context.** Profiles have a name, position, photo and tenure year, and readers filter by year (PRD §5.4). Tenures follow academic sessions, positions change between tenures, and executives must manage the page without developers. M1 asks the editorial side for bios.
+
+**Decision.**
+
+- `tenure_year` is the start year as an integer (`2025`). The API also returns a label, `"2025/2026"`, and filters with `?tenure_year=2025`.
+- `position` is free text. An integer `display_order`, set by the executive, orders members within a tenure. Members with the same number are sorted by name.
+- `bio` is optional, at most 500 characters.
+- Photos go to `public_media` under `committee/` (ADR-008), resized as in ADR-009.
+- Executives add, edit and remove members. Readers see the list.
+
+**Consequences.**
+
+- New or renamed positions need no code change.
+- The year filter can't contain typos, because years are integers.
+
+## ADR-015: Magazine issues
+
+**Status:** Accepted.
+
+**Context.** PRD §5.3 doesn't say who uploads issues. Large PDFs make the flipbook slow on phones (PRD §13), and compressing PDFs on the server needs heavy tools such as Ghostscript.
+
+**Decision.**
+
+- Only executives create, edit and delete issues. An issue is public as soon as it is saved, with no review workflow.
+- PDFs are limited to 25 MB. The editorial team compresses them before uploading.
+- `MagazineIssue` uses `SoftDeleteModel`, so deleted issues can be restored (as posts are under ADR-005).
+
+**Consequences.**
+
+- The handover guide (PRD §12) must explain how to compress a PDF before uploading it.
+- A deleted issue's PDF stays in storage until it is removed deliberately.
+
+## ADR-016: Newsletter subscribers
+
+**Status:** Accepted. Answers PRD §14, open question 5, for the MVP.
+
+**Context.** The site collects signups. Executives export the list and send through Brevo or MailerLite, and the site itself sends no email (PRD §4.2, §5.5). The Nigeria Data Protection Act needs consent, secure storage and a way to unsubscribe (PRD §6).
+
+**Decision.**
+
+- **Signup:** email required, name optional, `consent: true` required. We store `consented_at` and `consent_version`.
+- **Duplicates:** always the same success message. No second row is created, and an email that had unsubscribed is re-subscribed. The response never reveals who is on the list.
+- **Spam:** the `newsletter` throttle plus a honeypot field. If the honeypot is filled, the API replies with success and saves nothing.
+- **Unsubscribe:** a signed link per subscriber, made with `django.core.signing`. Subscribers are marked unsubscribed, never deleted.
+- **Export:** an executive-only CSV of active subscribers, with columns `email, name, subscribed_at, unsubscribe_url`.
+- **Opt-in:** single opt-in. Double opt-in waits until the site can send email.
+
+**Consequences.**
+
+- No new dependency and no email setup is needed.
+- Executives put the `unsubscribe_url` column into each email as a merge field.
+- When the consent statement's wording changes, `consent_version` must be bumped too.
+
+## ADR-017: Dependency approvals for the MVP
+
+**Status:** Accepted.
+
+**Context.** AGENTS.md requires approval before any dependency is added.
+
+**Decision.** Approved: `Pillow` (ADR-009), `nh3` (ADR-011) and `gunicorn` (production server). Not approved: `whitenoise` and `sentry-sdk`.
+
+**Consequences.**
+
+- Because `whitenoise` isn't approved, the deployment must serve the admin and Swagger static files another way, such as the host's static-file feature or a bucket.
+- Error tracking (PRD §9) waits until `sentry-sdk` or an alternative is approved.

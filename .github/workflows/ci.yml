@@ -24,6 +24,7 @@ env:
   S3_SECRET_KEY: ci-secret-key
   S3_MAGAZINE_BUCKET: ci-magazine
   S3_COVER_IMAGE_BUCKET: ci-cover-images
+  S3_PUBLIC_MEDIA_BUCKET: ci-public-media
 
 jobs:
   static-analysis:
@@ -90,6 +91,7 @@ jobs:
       S3_SECRET_KEY: ci-secret-key
       S3_MAGAZINE_BUCKET: ci-magazine
       S3_COVER_IMAGE_BUCKET: ci-cover-images
+      S3_PUBLIC_MEDIA_BUCKET: ci-public-media
 
     steps:
       - name: Check out repository
