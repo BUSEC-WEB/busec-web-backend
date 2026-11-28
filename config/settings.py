@@ -154,9 +154,6 @@ STORAGES: dict[str, dict[str, Any]] = {
         "BACKEND": S3_BACKEND,
         "OPTIONS": {"bucket_name": settings.S3_COVER_IMAGE_BUCKET},
     },
-    # Public images (inline post images, committee photos): permanent, unsigned URLs,
-    # so a link saved inside a post body never expires (ADR-008). The bucket itself
-    # must allow public reads.
     "public_media": {
         "BACKEND": S3_BACKEND,
         "OPTIONS": {

@@ -1,6 +1,6 @@
 from typing import Any
 
-from rest_framework.serializers import Serializer, CharField, ChoiceField
+from rest_framework.serializers import CharField, ChoiceField, Serializer
 
 
 class HealthChecksSerializer(Serializer[dict[str, Any]]):
