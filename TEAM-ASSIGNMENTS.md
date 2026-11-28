@@ -4,12 +4,14 @@ Who builds what, and the decisions everyone must follow so the slices fit togeth
 
 Reviewer for every PR: **Daniel** (backend lead).
 
+Last updated: 2026-11-28.
+
 | Who | Slice | GitHub |
 | --- | --- | --- |
 | Greatness (co-lead) | Content workflow and media | @Greatness0123 |
 | David | Magazine, then newsletter | @Oshila |
 | Jesutofunmi | Committee, then the permission matrix tests | @Tofsonline |
-| To be assigned | Step 0 (shared setup) and deployment | |
+| To be assigned | Step 0 part 2 (Pillow and the resize helper) and deployment | |
 
 ---
 
@@ -24,6 +26,13 @@ Already built on `main`, so don't rebuild it:
 - Magazine: the `MagazineIssue` model. **No API yet.**
 - Committee and newsletter: empty, except a list of the PRD's requirements at the top of `models.py`.
 - Tests: pytest, factory-boy factories, shared fixtures in `conftest.py`, and a CI coverage gate of 70%.
+
+Built on `dev-onuchukwu` (pushed, **not yet merged into `development`**):
+
+- The `public_media` storage alias and the `S3_PUBLIC_MEDIA_BUCKET` env variable, with tests in `shared/tests/test_storage.py`. CI sets the variable.
+- ADR-008 to ADR-017 in `docs/decisions.md` (the decisions in section 3), and this file.
+
+Start your branch from `development` **after** that work is merged, so you have the new bucket and ADRs.
 
 ---
 
@@ -175,14 +184,21 @@ Deployment: runs alongside, owner to be assigned
 
 Content PR 1 goes first among the content work: the frontend has been waiting on it since M2.
 
-### Step 0: shared setup (owner to be assigned, one small PR)
+### Step 0: shared setup
 
-This is one PR so that two people don't edit the same shared files at once. Greatness and Jesutofunmi start their image work only after it's merged.
+Shared files are handled here, in one place, so that two people don't edit them at once. Greatness and Jesutofunmi start their image work only after it's merged.
+
+Part 1, done by Daniel on `dev-onuchukwu` (pushed, waiting for a PR into `development`):
 
 - [x] `shared/env.py` and `.env.example`: add `S3_PUBLIC_MEDIA_BUCKET` (required, like the other buckets).
 - [x] `config/settings.py`: add the `public_media` entry to `STORAGES`, with unsigned, permanent URLs (`querystring_auth: False`) for this bucket only.
+- [x] Tests in `shared/tests/test_storage.py`: `public_media` points at the configured bucket and its URLs are unsigned, while `cover_images` and `magazine_pdfs` stay signed.
+- [x] Add `S3_PUBLIC_MEDIA_BUCKET` to the CI env in `.github/workflows/ci.yml`.
 - [x] Record the decisions as ADR-008 to ADR-017 in `docs/decisions.md`, and update the README env table.
-- [ ] **Daniel:** add `S3_PUBLIC_MEDIA_BUCKET: ci-public-media` to the `env` block in `.github/workflows/ci.yml`. CI fails at startup until this is done.
+- [ ] Open the PR from `dev-onuchukwu` into `development` and merge it.
+
+Part 2, owner to be assigned:
+
 - [ ] Add `Pillow` to `pyproject.toml` and `poetry.lock`.
 - [ ] Add the image resize helper to `shared/` (1600px maximum width, about 80% quality, rejects files that aren't images), with tests in `shared/tests/`.
 - [ ] Create the bucket in dev MinIO with a public-read policy.
@@ -299,5 +315,5 @@ Folder: `features/committee/`. Small and self-contained: use the content slice a
 
 - ADR-004 (journalists edit only their own drafts) is still to be confirmed with the committee (PRD §14 Q4). Build to it for now.
 - Are there existing articles or past magazine issues to migrate (PRD §14 Q7)?
-- The owners of step 0 and deployment.
+- The owners of step 0 part 2 and deployment.
 - The size limit for inline image uploads.
