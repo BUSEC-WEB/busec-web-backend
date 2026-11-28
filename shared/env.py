@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     S3_SECRET_KEY: str = Field(default=...)
     S3_MAGAZINE_BUCKET: str = Field(default=...)
     S3_COVER_IMAGE_BUCKET: str = Field(default=...)
+    S3_PUBLIC_MEDIA_BUCKET: str = Field(default=...)
 
 
 settings = Settings()

@@ -42,8 +42,9 @@ Read and validated in `shared/env.py` (the app fails at startup if one is invali
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Storage credentials |
 | `S3_MAGAZINE_BUCKET` | Bucket for e-magazine PDFs |
 | `S3_COVER_IMAGE_BUCKET` | Bucket for cover images |
+| `S3_PUBLIC_MEDIA_BUCKET` | Public-read bucket for inline post images and committee photos |
 
-Uploads go to these buckets through django-storages; the buckets must already exist. A model field picks a bucket by its `STORAGES` alias with `shared.storage.StorageAlias("magazine_pdfs")`. File URLs are signed and expire after an hour.
+Uploads go to these buckets through django-storages; the buckets must already exist. A model field picks a bucket by its `STORAGES` alias with `shared.storage.StorageAlias("magazine_pdfs")`. File URLs are signed and expire after an hour, except in `public_media`, whose bucket allows public reads and whose URLs are permanent (ADR-008).
 
 Never commit `.env`.
 
