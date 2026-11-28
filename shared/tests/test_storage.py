@@ -65,6 +65,26 @@ class S3SettingsTests(SimpleTestCase):
             settings.STORAGES["cover_images"]["OPTIONS"]["bucket_name"],
             env.S3_COVER_IMAGE_BUCKET,
         )
+        self.assertEqual(
+            settings.STORAGES["public_media"]["OPTIONS"]["bucket_name"],
+            env.S3_PUBLIC_MEDIA_BUCKET,
+        )
+
+    def test_public_media_urls_are_permanent(self) -> None:
+        """Links saved inside a post body must never expire (ADR-008)."""
+        url = StorageAlias("public_media")().url("posts/inline/photo.jpg")
+
+        self.assertNotIn("X-Amz-Signature", url)
+        self.assertNotIn("X-Amz-Expires", url)
+        self.assertIn(env.S3_PUBLIC_MEDIA_BUCKET, url)
+
+    def test_private_bucket_urls_stay_signed(self) -> None:
+        """Only public_media is unsigned; the other buckets keep ADR-007's rule."""
+        for alias in ("cover_images", "magazine_pdfs"):
+            with self.subTest(alias=alias):
+                url = StorageAlias(alias)().url("file.bin")
+
+                self.assertIn("X-Amz-Signature", url)
 
     def test_file_urls_are_signed_and_expire(self) -> None:
         self.assertTrue(settings.AWS_QUERYSTRING_AUTH)
