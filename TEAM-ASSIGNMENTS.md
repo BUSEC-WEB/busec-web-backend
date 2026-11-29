@@ -4,14 +4,14 @@ Who builds what, and the decisions everyone must follow so the slices fit togeth
 
 Reviewer for every PR: **Daniel** (backend lead).
 
-Last updated: 2026-11-28.
+Last updated: 2026-11-29.
 
 | Who | Slice | GitHub |
 | --- | --- | --- |
 | Greatness (co-lead) | Content workflow and media | @Greatness0123 |
 | David | Magazine, then newsletter | @Oshila |
-| Jesutofunmi | Committee, then the permission matrix tests | @Tofsonline |
-| To be assigned | Step 0 part 2 (Pillow and the resize helper) and deployment | |
+| Jesutofunmi | Step 0 part 2 (Pillow and the resize helper), then committee, then the permission matrix tests | @Tofsonline |
+| To be assigned | Deployment | |
 
 ---
 
@@ -176,8 +176,8 @@ The "Manage accounts and categories" row is done through Django admin, which onl
 ## 5. Order of work
 
 ```text
-Step 0 (shared setup) ──► Greatness: content PR 1 ──► content PR 2 ──► content PR 3 (media)
-                     └──► Jesutofunmi: committee ──► permission matrix (as slices merge)
+Step 0 part 1          ──► Greatness: content PR 1 ──► content PR 2 ──► content PR 3 (media, needs part 2)
+                       └──► Jesutofunmi: step 0 part 2 ──► committee ──► permission matrix (as slices merge)
 David: magazine ──► newsletter        (doesn't need step 0)
 Deployment: runs alongside, owner to be assigned
 ```
@@ -197,7 +197,7 @@ Part 1, done by Daniel on `dev-onuchukwu` (pushed, waiting for a PR into `develo
 - [x] Record the decisions as ADR-008 to ADR-017 in `docs/decisions.md`, and update the README env table.
 - [x] Open the PR from `dev-onuchukwu` into `development` and merge it.
 
-Part 2, owner to be assigned:
+Part 2, owned by **Jesutofunmi** (assigned 2026-11-28), one small PR before the committee work:
 
 - [ ] Add `Pillow` to `pyproject.toml` and `poetry.lock`.
 - [ ] Add the image resize helper to `shared/` (1600px maximum width, about 80% quality, rejects files that aren't images), with tests in `shared/tests/`.
@@ -270,9 +270,9 @@ Folders: `features/magazine/`, `features/newsletter/`. Magazine needs nothing fr
 - [ ] Register in admin; factories and tests, including throttle, honeypot, duplicates and tampered tokens.
 - [ ] Agree the honeypot field's name and the unsubscribe page URL with the frontend team.
 
-### Jesutofunmi: committee, then the permission matrix
+### Jesutofunmi: step 0 part 2, committee, then the permission matrix
 
-Folder: `features/committee/`. Small and self-contained: use the content slice as the example to copy. The photo field needs step 0 merged first; the rest can start now.
+Folder: `features/committee/`. Small and self-contained: use the content slice as the example to copy. Start with step 0 part 2 (see [section 5](#5-order-of-work)): the committee photo field and Greatness's media PR both depend on its resize helper.
 
 #### PR 1: committee
 
@@ -315,5 +315,5 @@ Folder: `features/committee/`. Small and self-contained: use the content slice a
 
 - ADR-004 (journalists edit only their own drafts) is still to be confirmed with the committee (PRD §14 Q4). Build to it for now.
 - Are there existing articles or past magazine issues to migrate (PRD §14 Q7)?
-- The owners of step 0 part 2 and deployment.
+- The owner of deployment.
 - The size limit for inline image uploads.
