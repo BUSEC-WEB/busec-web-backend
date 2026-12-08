@@ -7,6 +7,7 @@ run:
 test:
 	poetry run pytest
 
+# NOTE: run this command before pushing any code.
 coverage:
 	poetry run coverage run -m pytest
 	poetry run coverage report
