@@ -51,6 +51,7 @@ These come from [AGENTS.md](AGENTS.md) and the ADRs. Reviews check them.
 #### Code
 
 - **Stay in your slice** (ADR-002). A slice imports only from itself, `shared/` and `features/accounts`. If two slices need the same code, it goes in `shared/`: ask Daniel first.
+- **Tests that cover several slices call endpoints by URL** (ADR-019), never by importing another slice's code. Calling a URL is what a real client does, so it doesn't break the slice rule.
 - **Touch only your slice's folder.** Changes to `config/`, `shared/`, `pyproject.toml` or `conftest.py` need Daniel's OK first.
 - **No new dependencies** beyond the approved ones in [section 3.7](#37-dependencies).
 - **Don't invent features, fields or rules.** If something isn't covered here, in the PRD or in an ADR, ask before building it.
@@ -67,7 +68,7 @@ These come from [AGENTS.md](AGENTS.md) and the ADRs. Reviews check them.
 
 ## 3. Decisions (enforce these)
 
-These were decided by the backend lead and are recorded with their reasons as ADR-008 to ADR-018 in [docs/decisions.md](docs/decisions.md). Build exactly to them. If one turns out to be wrong in practice, raise it with Daniel instead of working around it unknowingly.
+These were decided by the backend lead and are recorded with their reasons as ADR-008 to ADR-020 in [docs/decisions.md](docs/decisions.md). Build exactly to them. If one turns out to be wrong in practice, raise it with Daniel instead of working around it unknowingly.
 
 ### 3.1 Cross-slice
 
@@ -75,7 +76,9 @@ These were decided by the backend lead and are recorded with their reasons as AD
 | --- | --- |
 | Public images | A new **public** S3 bucket, storage alias `public_media`, env var `S3_PUBLIC_MEDIA_BUCKET`. URLs are permanent, not signed. Used for images inside posts and for committee photos. |
 | Private files | The existing `cover_images` and `magazine_pdfs` buckets stay private, with signed URLs that expire after 1 hour (ADR-007). |
-| Image compression | Done in the backend with **Pillow** when an image is uploaded: resize to at most **1600px wide** and re-encode at about **80% quality**. Files that aren't real images are rejected. The resize helper lives in `shared/` because content and committee both use it. |
+| Image processor | **Pillow** is the system's only image processor (ADR-009). Don't add another image library. |
+| Image compression | Done in the backend with Pillow when an image is uploaded: resize to at most **1600px wide** and re-encode at about **80% quality**. Files that aren't real images are rejected. The resize helper lives in `shared/` because content and committee both use it. Cover images, inline images and committee photos all go through it. |
+| Image size cap | One cap for **every** image upload: **5 MB**, read from `settings.MAX_IMAGE_UPLOAD_BYTES` (already in `config/settings.py`). Larger files are refused with a validation error before Pillow opens them. Never hard-code a limit in a slice (ADR-020). Magazine PDFs keep their own 25 MB cap (section 3.5). |
 | Alt text | Required whenever an image is set (see content and media below). |
 | Soft delete | Used for posts **and** magazine issues (`shared.models.SoftDeleteModel`). |
 
@@ -146,7 +149,7 @@ Anything else needs Daniel's approval first.
 
 ## 4. Who can do what (the permission matrix)
 
-This is the contract the backend enforces and the permission matrix tests check.
+This is the contract the backend enforces and the permission matrix tests check (Permission matrix tests verify that each user role can perform only the actions it is allowed to do and is blocked from everything else across the application).
 
 - "Reader" means not signed in.
 - "Own draft" means the journalist is the post's author and the post is a draft.
@@ -201,7 +204,7 @@ Part 1, done by Daniel and merged into `development` (PR #6):
 Part 2, owned by **Jesutofunmi** (assigned 2026-11-28), one small PR before the committee work:
 
 - [ ] Add `Pillow` to `pyproject.toml` and `poetry.lock`.
-- [ ] Add the image resize helper to `shared/` (1600px maximum width, about 80% quality, rejects files that aren't images), with tests in `shared/tests/`.
+- [ ] Add the image resize helper to `shared/` (1600px maximum width, about 80% quality, rejects files that aren't images, and rejects files over `settings.MAX_IMAGE_UPLOAD_BYTES` before opening them), with tests in `shared/tests/`.
 
 **Everyone**, to set up your own machine:
 
@@ -250,7 +253,7 @@ Folder: `features/content/`. The biggest slice, and it blocks the frontend, so s
 
 - [ ] `Media` model in the content slice, using the `public_media` bucket: `file`, `uploaded_by`, `alt_text` (required).
 - [ ] Upload endpoint for journalists and executives, returning the permanent URL for the editor to insert.
-- [ ] Validation: images only, with a size limit agreed with Daniel; resize with the shared helper.
+- [ ] Validation: images only, at most 5 MB (`settings.MAX_IMAGE_UPLOAD_BYTES`, ADR-020); resize with the shared helper.
 - [ ] Apply the shared resize helper to `Post.cover_image` uploads too.
 - [ ] Register in admin; add tests.
 
@@ -295,9 +298,86 @@ Folder: `features/committee/`. Small and self-contained: use the content slice a
 
 #### PR 2: permission matrix tests
 
-- [ ] One parametrised test that walks the table in [section 4](#4-who-can-do-what-the-permission-matrix): every role against every endpoint, checking the expected status code.
-- [ ] Add rows as each slice's endpoints merge. If a row fails, **report it to the slice owner and Daniel; don't change the expected value**.
-- [ ] Ask Daniel where the file should live before starting, because it covers every slice.
+##### What the matrix is
+
+The table in [section 4](#4-who-can-do-what-the-permission-matrix) says, for every action, what each of the four roles gets: reader (not signed in), journalist, executive and site admin. Each slice owner tests their own endpoints. This PR adds one test that checks the **whole table in one place**, so that a gap in permissions anywhere in the API, such as a site admin who can publish, fails CI.
+
+Each test case is one role trying one action, checking only the **status code**. The table's ✅ becomes the exact success code (`200`, `201` or `204`), and the refusals are `401` or `403` as written. Response bodies are already tested by each slice.
+
+##### Where it lives
+
+`shared/tests/test_permission_matrix.py`, one file for the whole API.
+
+##### Rules for the file
+
+- **Call endpoints by URL** (ADR-019), using the paths shown in Swagger, for example `/api/v1/content/posts/{id}/publish/`. Never import a slice's views, serializers, services or factories.
+- **Users** come from the root `conftest.py` fixtures (`api_client`, `journalist`, `executive`, `auth_client`) and `features.accounts.factories`. Importing from accounts is allowed (ADR-002). There's no site admin fixture, so build one in this file with `SiteAdminFactory`; don't edit the root `conftest.py`.
+- **Everything else a row needs** (a draft post, a magazine issue, a committee member) is **created through the API**, signed in as a user who is allowed to create it. For example, a journalist `POST`s a draft before the test checks who can submit it.
+- pytest-django gives every case a fresh database, so a case that succeeds (an executive publishing) doesn't affect the next one.
+
+##### How a row is structured
+
+One row per action and role. Each row holds:
+
+| Field | Meaning | Example |
+| --- | --- | --- |
+| `action` | The section 4 action, worded the same way | `"publish a post"` |
+| `role` | `reader`, `journalist`, `executive` or `site_admin` | `"site_admin"` |
+| `method` | HTTP method | `"post"` |
+| `path` | URL, with `{id}` or `{slug}` filled in from the setup | `"/api/v1/content/posts/{id}/publish/"` |
+| `setup` | What must exist first, created through the API | a submitted post written by a journalist |
+| `expected` | The status code from section 4 | `403` |
+
+Give every case a readable id, such as `"publish a post / site_admin"`, so a failure names the exact cell in the table.
+
+Some section 4 rows cover several endpoints: "Read published posts, issues, committee" needs one test row per endpoint. Skip "Manage accounts and categories", which happens in Django admin and not through the API.
+
+##### Worked example: "Publish a post"
+
+Section 4 says: reader `401`, journalist `403`, executive ✅, site admin `403`.
+
+1. **Setup** (the same for all four cases): a journalist `POST`s a draft to `/api/v1/content/posts/`, then `POST`s to `/api/v1/content/posts/{id}/submit/`. Publishing needs a submitted post, so this setup makes sure the only thing being tested is permission, not a refused status change (`409`).
+2. **Cases**, each a `POST` to `/api/v1/content/posts/{id}/publish/`:
+
+| Case id | Client | Expected |
+| --- | --- | --- |
+| `publish a post / reader` | `api_client` (no token) | `401` |
+| `publish a post / journalist` | `auth_client(journalist)` | `403` |
+| `publish a post / executive` | `auth_client(executive)` | `200` |
+| `publish a post / site_admin` | `auth_client(site_admin)` | `403` |
+
+The journalist case checks a journalist who is **not** the author. Where section 4 says "own draft only" (edit, submit), write two journalist rows: the author, who is allowed, and another journalist, who is refused.
+
+##### The skip rule
+
+Write a row for every action in section 4 from the start, even when its endpoint isn't built yet.
+
+- A row whose endpoint hasn't merged into `development` is skipped, naming the PR and owner it waits for:
+
+  ```python
+  pytest.param(..., marks=pytest.mark.skip(reason="waits for newsletter PR 2 (David)"))
+  ```
+
+- When that PR merges, remove the skip in a follow-up PR. A skip is only ever for an endpoint that doesn't exist yet.
+- **Never skip a row because it fails.** A skipped failure is a permission gap that nobody can see.
+
+##### When a row fails
+
+A failing row means the API and section 4 disagree. Section 4 is the contract, so the code is wrong until Daniel decides otherwise.
+
+1. **Don't change the expected value, and don't skip the row** (AGENTS.md).
+2. Tell the slice owner and Daniel: the case id, the expected code and the code you got. For example: "`publish a post / site_admin`: expected 403, got 200".
+3. The slice owner fixes their permission check in their own slice. You don't edit their code.
+4. Only Daniel can change section 4. If it changes, the row is updated to match the new table, in the same PR as the change to section 4.
+
+##### Checklist
+
+- [ ] Create `shared/tests/test_permission_matrix.py`, with a site admin built from `SiteAdminFactory`.
+- [ ] Write one parametrised test with a row for every action and role in section 4, structured as above, with readable case ids.
+- [ ] Create each row's data through the API; import only from `features/accounts`, `shared/` and the root fixtures.
+- [ ] Skip rows whose endpoints haven't merged, with the PR and owner in the reason.
+- [ ] Report any failing row to its slice owner and Daniel; never change the expected value or skip it.
+- [ ] Remove each skip once its endpoint merges.
 
 ### Deployment (owner to be assigned)
 
@@ -325,4 +405,3 @@ Folder: `features/committee/`. Small and self-contained: use the content slice a
 
 - Are there existing articles or past magazine issues to migrate (PRD §14 Q7)?
 - The owner of deployment.
-- The size limit for inline image uploads.
