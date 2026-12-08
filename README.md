@@ -6,14 +6,13 @@ Django + DRF API for the BUSEC blog (see the PRD). Organised as vertical slices:
 
 - Python 3.12+
 - [Poetry](https://python-poetry.org/)
-- PostgreSQL (connection string set in `.env`)
+- [Docker](https://docs.docker.com/get-docker/) with Docker Compose, which runs PostgreSQL and MinIO for development (see [Local services](#local-services))
 
 ## Setup
 
-Needs PostgreSQL running and its URL in `.env`.
-
 ```bash
 cp .env.example .env               # then fill in your values
+docker compose up -d               # PostgreSQL and MinIO (create the buckets once, see below)
 poetry install                     # runtime and dev dependencies
 make migrate                       # create the database tables
 make seed PASSWORD=<pick-one>      # dev data: test_executive, test_journalist, sample posts
@@ -25,6 +24,66 @@ make run                           # API on http://127.0.0.1:8000
 - Health check: <http://127.0.0.1:8000/api/health/> (for uptime monitoring; returns 503 if the database is down)
 - API schema: <http://127.0.0.1:8000/api/schema/>
 
+## Local services
+
+[docker-compose.yml](docker-compose.yml) runs the two services needed for development. It is not for production.
+
+| Service | Container | Address |
+| --- | --- | --- |
+| PostgreSQL 16 | `busec-database` | `localhost:5432` (user `developer`, database `postgres`) |
+| MinIO S3 API | `busec-minio` | `localhost:9000` |
+| MinIO web console | `busec-minio` | <http://localhost:9001> |
+
+Compose reads these from your `.env`, and refuses to start if one is missing:
+
+- `POSTGRES_PASSWORD`: must be the same password as in `DATABASE_CONNECTION_STRING`.
+- `S3_ACCESS_KEY` and `S3_SECRET_KEY`: become MinIO's admin user and password (the password needs at least 8 characters). Sign in to the web console with them.
+
+```bash
+docker compose up -d       # start
+docker compose ps          # check both are running
+docker compose stop        # stop, keeping your data
+```
+
+Data lives in Docker volumes and survives restarts. `docker compose down -v` **deletes** the database and every uploaded file. PostgreSQL applies `POSTGRES_PASSWORD` only when its volume is first created, so changing it later doesn't change the password of an existing database.
+
+If a port is already in use, stop the other container or service that holds 5432, 9000 or 9001.
+
+### Create the buckets (once)
+
+The app never creates buckets, and uploads fail until they exist. With the services running, run these from the project root in bash or zsh (Git Bash on Windows). The bucket names must match the `S3_*_BUCKET` values in your `.env`; change them in the commands if yours differ.
+
+1. Sign the MinIO client (`mc`, included in the container) in. It reads the credentials from the container, so you don't type them:
+
+   ```bash
+   docker compose exec minio sh -c 'mc alias set local http://localhost:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"'
+   ```
+
+2. Create the three buckets. New buckets are private:
+
+   ```bash
+   docker compose exec minio mc mb --ignore-existing local/busec-blog-magazines local/busec-blog-cover-images local/busec-blog-public-media
+   ```
+
+3. Allow public reads on `busec-blog-public-media` **only** (ADR-008):
+
+   ```bash
+   docker compose exec minio sh -c 'cat > /tmp/public-read.json <<JSON
+   {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::busec-blog-public-media/*"]}]}
+   JSON
+   mc anonymous set-json /tmp/public-read.json local/busec-blog-public-media'
+   ```
+
+   This lets anyone download a file whose address they have, but not list the bucket. Don't use `mc anonymous set download`, which also allows listing.
+
+4. Check the result. It should show a single `s3:GetObject` rule:
+
+   ```bash
+   docker compose exec minio mc anonymous get-json local/busec-blog-public-media
+   ```
+
+Leave `busec-blog-magazines` and `busec-blog-cover-images` private: the API hands out signed links for them.
+
 ## Environment variables
 
 Read and validated in `shared/env.py` (the app fails at startup if one is invalid). See `.env.example`.
@@ -32,6 +91,7 @@ Read and validated in `shared/env.py` (the app fails at startup if one is invali
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_CONNECTION_STRING` | PostgreSQL connection URL |
+| `POSTGRES_PASSWORD` | Password for the local PostgreSQL container (used by Docker Compose only) |
 | `DEBUG` | Django debug mode |
 | `SECRET_KEY` | Django secret key |
 | `ALLOWED_HOSTS` | Allowed host names |
