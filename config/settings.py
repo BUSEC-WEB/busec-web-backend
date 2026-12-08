@@ -216,6 +216,9 @@ SPECTACULAR_SETTINGS = {
 
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10mb
 
+# One cap for every image upload (covers, inline images, committee photos), checked before Pillow processes the file (ADR-020). Magazine PDFs have a seperate cap (ADR-015).
+MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024  # 5mb
+
 
 # Production security
 # https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/

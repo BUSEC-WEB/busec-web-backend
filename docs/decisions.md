@@ -35,6 +35,7 @@ ADR - Alternative Dispute Resolution.
 - Each slice owns its models, migrations, routes (mounted at `/api/v1/<slice>/`) and tests, so slice owners never edit root config.
 - If two slices need the same thing, it moves to `shared/` instead of one slice importing the other.
 - `shared/` application code imports only `accounts`. Tests in `shared/tests/` use `content.Post` as a concrete model for the abstract base models; this is the one allowed exception.
+- Tests that cover several slices, such as the permission matrix, call endpoints by URL instead of importing slice code (ADR-019).
 - See [Slice folder convention](../README.md#slice-folder-convention) for the files inside a slice.
 
 ## ADR-003: Status changes only through action endpoints
@@ -154,8 +155,10 @@ ADR - Alternative Dispute Resolution.
 
 **Decision.**
 
-- Uploaded images are resized with **Pillow** to at most 1600px wide and re-encoded at about 80% quality. Files that aren't real images are rejected.
-- The resize helper lives in `shared/`, because content and committee both use it (ADR-002).
+- **Pillow** is the system's image processor. No other image library is used.
+- Uploaded images are resized with Pillow to at most 1600px wide and re-encoded at about 80% quality. Files that aren't real images are rejected.
+- The resize helper lives in `shared/`, because content and committee both use it (ADR-002). Every image upload (cover images, inline images, committee photos) goes through it.
+- Uploads over the size cap are refused before processing (ADR-020).
 - Alt text is required: `Post.cover_alt_text` whenever a cover image is set, and `Media.alt_text` on every inline image.
 
 **Consequences.**
@@ -315,3 +318,35 @@ ADR - Alternative Dispute Resolution.
 - `ALLOWED_TRANSITIONS` checks only the target status. Allowing published → submitted there is not enough: `unpublish` must accept only published posts, and `submit` must still refuse them.
 - If the frontend caches or pre-renders pages, it must refresh them, or a stale copy of an unpublished post can linger.
 
+## ADR-019: Cross-slice tests call endpoints by URL
+
+**Status:** Accepted. Applies ADR-002 to tests.
+
+**Context.** The permission matrix tests check every role against every slice's endpoints. Vertical slices must not import each other (ADR-002), so these tests can't import one slice's views, serializers or services to drive another.
+
+**Decision.** Tests call endpoints by URL, not by importing slice code. Calling a URL is the same as what a real client does, so the rule isn't broken.
+
+**Consequences.**
+
+- The tests check what the API actually returns (status codes and responses), not internal functions.
+- A slice can change its internals freely; only a change to its URLs or responses affects these tests.
+- The permission matrix lives in `shared/tests/test_permission_matrix.py`.
+- Users come from the root fixtures and `features/accounts` factories (allowed by ADR-002). Every other object a test needs is created through the API.
+- A row whose endpoint hasn't merged yet is skipped, with the PR and owner in the reason. A failing row is never skipped and its expected value is never changed; it is reported to the slice owner and the backend lead.
+
+## ADR-020: One size cap for every image upload
+
+**Status:** Accepted. Extends ADR-009.
+
+**Context.** Cover images, inline images and committee photos all go through the same Pillow pipeline (ADR-009): resized to 1600px wide at about 80% quality. A size cap is only a safety guard before that processing.
+
+**Decision.**
+
+- One universal cap of **5 MB** for every image upload, set as `MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024` in `config/settings.py`.
+- Images over the cap are refused with a validation error before Pillow opens them.
+- Magazine PDFs keep their separate 25 MB cap (ADR-015).
+
+**Consequences.**
+
+- Code reads the cap from `django.conf.settings.MAX_IMAGE_UPLOAD_BYTES`; no slice hard-codes its own limit.
+- Separate caps per image type would only add settings nobody needs.

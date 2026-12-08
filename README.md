@@ -179,7 +179,7 @@ A slice imports only from itself, `shared/` and `features/accounts` (see ADR-002
 4. Register viewsets on the `router` in the slice's `urls.py`. It's already mounted at `/api/v1/<slice>/`.
 5. Add tests in `features/<slice>/tests/`. Copy the samples: `features/content/tests/test_models.py`, `test_services.py`, and the `test_me_*` tests in `features/accounts/tests/test_api.py`. Then check the endpoint in Swagger.
 
-Defaults already set in `config/settings.py`: JWT auth, every endpoint requires login unless the view sets `permission_classes = [AllowAny]` (public reader endpoints), pagination (`shared.pagination.StandardPagination`, 20 per page, `?page_size=` up to 100), filtering with `filterset_fields`, CORS origins from `.env`, and a `newsletter` throttle rate (use `throttle_scope = "newsletter"`).
+Defaults already set in `config/settings.py`: JWT auth, every endpoint requires login unless the view sets `permission_classes = [AllowAny]` (public reader endpoints), pagination (`shared.pagination.StandardPagination`, 20 per page, `?page_size=` up to 100), filtering with `filterset_fields`, CORS origins from `.env`, a `newsletter` throttle rate (use `throttle_scope = "newsletter"`), and `MAX_IMAGE_UPLOAD_BYTES` (5 MB, the cap for every image upload, ADR-020).
 
 Errors all use one format: `{"type", "title", "status", "errors"}` (`application/problem+json`). Raise `InvalidTransition(current, target)` for a refused status change (returns 409).
 
