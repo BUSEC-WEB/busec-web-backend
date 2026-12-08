@@ -4,7 +4,7 @@ Who builds what, and the decisions everyone must follow so the slices fit togeth
 
 Reviewer for every PR: **Daniel** (backend lead).
 
-Last updated: 2026-11-29.
+Last updated: 2026-12-08.
 
 | Who | Slice | GitHub |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Last updated: 2026-11-29.
 
 ## 1. Where things stand
 
-Already built on `main`, so don't rebuild it:
+Already on `development`, so don't rebuild it:
 
 - Django + DRF, PostgreSQL, Swagger at `/api/docs/`. Each slice is already mounted at `/api/v1/<slice>/`.
 - Accounts: the `User` model with roles `journalist`, `executive` and `site_admin`; JWT login, refresh, logout and `me/`.
@@ -26,13 +26,12 @@ Already built on `main`, so don't rebuild it:
 - Magazine: the `MagazineIssue` model. **No API yet.**
 - Committee and newsletter: empty, except a list of the PRD's requirements at the top of `models.py`.
 - Tests: pytest, factory-boy factories, shared fixtures in `conftest.py`, and a CI coverage gate of 70%.
+- The `public_media` storage alias and the `S3_PUBLIC_MEDIA_BUCKET` env variable, with tests in `shared/tests/test_storage.py`. CI sets the variable (PR #6).
+- ADR-008 to ADR-017 in `docs/decisions.md`, and this file (PR #6).
+- Docker Compose for local PostgreSQL and MinIO, with setup steps in the [README](README.md#local-services).
+- ADR-004 marked final, and ADR-018 (executives can unpublish a post).
 
-Built on `dev-onuchukwu` (pushed, **not yet merged into `development`**):
-
-- The `public_media` storage alias and the `S3_PUBLIC_MEDIA_BUCKET` env variable, with tests in `shared/tests/test_storage.py`. CI sets the variable.
-- ADR-008 to ADR-017 in `docs/decisions.md` (the decisions in section 3), and this file.
-
-Start your branch from `development` **after** that work is merged, so you have the new bucket and ADRs.
+Start your branch from the latest `development`, so you have the local setup and the final rules.
 
 ---
 
@@ -68,7 +67,7 @@ These come from [AGENTS.md](AGENTS.md) and the ADRs. Reviews check them.
 
 ## 3. Decisions (enforce these)
 
-These were decided by the backend lead and are recorded with their reasons as ADR-008 to ADR-017 in [docs/decisions.md](docs/decisions.md). Build exactly to them. If one turns out to be wrong in practice, raise it with Daniel instead of working around it unknowingly.
+These were decided by the backend lead and are recorded with their reasons as ADR-008 to ADR-018 in [docs/decisions.md](docs/decisions.md). Build exactly to them. If one turns out to be wrong in practice, raise it with Daniel instead of working around it unknowingly.
 
 ### 3.1 Cross-slice
 
@@ -86,9 +85,10 @@ These were decided by the backend lead and are recorded with their reasons as AD
 | --- | --- |
 | Categories | A `Category` model (`name`, `slug`) managed in Django admin. `Post.category` becomes a foreign key to it, replacing the current free-text field. |
 | Body format | Stored as **HTML** and **cleaned on save with nh3**. Only safe formatting tags are allowed; `<script>`, event handlers and similar are removed. Line breaks and spacing in poems and literature must survive cleaning. |
-| URLs | Every post gets a `slug`, made from the title and **unique across all posts**. It updates while the post is a draft and **never changes once published**. Public endpoints look posts up by slug. |
-| Editing | Journalists edit only their own drafts. Executives edit any post in any status, including published ones (ADR-004). |
-| Published posts | Published is final. There's **no unpublish** step. To take a post down, an executive soft-deletes it, and can restore it later. |
+| URLs | Every post gets a `slug`, made from the title and **unique across all posts**. It updates while the post is a draft and **never changes once the post has been published**, even if it is later unpublished and sent back to draft. Public endpoints look posts up by slug. |
+| Editing | Journalists edit only their own posts, and only while in draft. Once submitted, a post is locked; if an executive sends it back, it returns to draft and the author can edit again. Executives edit any post in any status, including published (ADR-004, final). |
+| Unpublish | **Executives only**, and only from published (anything else is a 409). The post returns to **submitted**, keeping its `slug` and `publish_date`, and `featured` is cleared. Executives then edit and republish it, or send it back to the author. Posts only (ADR-018). |
+| Removing a post | Soft delete, which an executive can restore (ADR-005). Use unpublish to take a post down temporarily and fix it. |
 | Featured | Only executives can set or clear `featured`. |
 
 ### 3.3 Media (§4.1)
@@ -150,7 +150,7 @@ This is the contract the backend enforces and the permission matrix tests check.
 
 - "Reader" means not signed in.
 - "Own draft" means the journalist is the post's author and the post is a draft.
-- Expected refusals: **401** when not signed in on a staff endpoint, **403** when signed in with the wrong role, **409** for a status change that isn't allowed.
+- Expected refusals: **401** when not signed in on a staff endpoint, **403** when signed in with the wrong role, **409** for a status change that isn't allowed. A journalist editing their own post after submitting it gets **403**.
 
 | Action | Reader | Journalist | Executive | Site admin |
 | --- | --- | --- | --- | --- |
@@ -160,6 +160,7 @@ This is the contract the backend enforces and the permission matrix tests check.
 | Edit a post | 401 | own draft only | ✅ any | 403 |
 | Submit a post | 401 | own draft only | ✅ | 403 |
 | Publish / send back a post | 401 | 403 | ✅ | 403 |
+| Unpublish a post | 401 | 403 | ✅ | 403 |
 | Set or clear featured | 401 | 403 | ✅ | 403 |
 | Delete / restore a post | 401 | 403 | ✅ | 403 |
 | See drafts and submitted posts | 401 | own only | ✅ all | 403 |
@@ -188,7 +189,7 @@ Content PR 1 goes first among the content work: the frontend has been waiting on
 
 Shared files are handled here, in one place, so that two people don't edit them at once. Greatness and Jesutofunmi start their image work only after it's merged.
 
-Part 1, done by Daniel on `dev-onuchukwu` (pushed, waiting for a PR into `development`):
+Part 1, done by Daniel and merged into `development` (PR #6):
 
 - [x] `shared/env.py` and `.env.example`: add `S3_PUBLIC_MEDIA_BUCKET` (required, like the other buckets).
 - [x] `config/settings.py`: add the `public_media` entry to `STORAGES`, with unsigned, permanent URLs (`querystring_auth: False`) for this bucket only.
@@ -201,9 +202,14 @@ Part 2, owned by **Jesutofunmi** (assigned 2026-11-28), one small PR before the 
 
 - [ ] Add `Pillow` to `pyproject.toml` and `poetry.lock`.
 - [ ] Add the image resize helper to `shared/` (1600px maximum width, about 80% quality, rejects files that aren't images), with tests in `shared/tests/`.
-- [ ] Create the bucket in dev MinIO with a public-read policy.
 
-**Everyone:** add `S3_PUBLIC_MEDIA_BUCKET` to your local `.env` (copy the line from `.env.example`). The app won't start without it.
+**Everyone**, to set up your own machine:
+
+1. Add these to your local `.env`, copying the lines from `.env.example`:
+   - `S3_PUBLIC_MEDIA_BUCKET`: the app won't start without it.
+   - `POSTGRES_PASSWORD`: Docker Compose won't start without it. Use the same password in `DATABASE_CONNECTION_STRING`.
+2. Start PostgreSQL and MinIO with `docker compose up -d`.
+3. Create the three buckets once and make `public_media`'s bucket public-read, following [Create the buckets](README.md#create-the-buckets-once) in the README.
 
 ---
 
@@ -216,12 +222,16 @@ Folder: `features/content/`. The biggest slice, and it blocks the frontend, so s
 #### PR 1: staff workflow
 
 - [ ] Add the `Category` model and register it in admin. Change `Post.category` to a foreign key. A new migration handles any existing free-text values.
-- [ ] Add `slug` to `Post`: unique across all posts, made from the title, updates only while the post is a draft, handles clashes between posts with the same title.
+- [ ] Add `slug` to `Post`: unique across all posts, made from the title, updates only while the post is a draft that has never been published, handles clashes between posts with the same title.
 - [ ] Add `cover_alt_text` to `Post`, required whenever `cover_image` is set.
 - [ ] Add `nh3` and clean `body` on save. Test that `<script>` is removed **and** that poem line breaks and spacing survive.
 - [ ] Serializers: `status`, `author`, `publish_date` and `slug` are read-only (ADR-003).
-- [ ] Staff `PostViewSet`: list, create, retrieve and update, with the permissions in [section 4](#4-who-can-do-what-the-permission-matrix). Journalists see and edit only their own posts.
-- [ ] Action endpoints calling `services.py`: `submit/`, `publish/` and `send-back/` (paths from ADR-003), plus executive-only feature/unfeature and restore.
+- [ ] Staff `PostViewSet`: list, create, retrieve and update, with the permissions in [section 4](#4-who-can-do-what-the-permission-matrix). Journalists see their own posts; edit only their own drafts.
+- [ ] Enforce the edit lock (ADR-004) in `features/content/permissions.py`: `shared.permissions.IsAuthorOrExecutive` plus a draft-only check for journalists. Test that the author is refused once the post is submitted or published, can edit again after it's sent back, and that executives can edit in every status.
+- [ ] Action endpoints calling `services.py`: `submit/`, `publish/`, `send-back/` and `unpublish/` (paths from ADR-003), plus executive-only feature/unfeature and restore.
+- [ ] **Unpublish** (ADR-018): add `unpublish` to `services.py` beside the other three, and an executive-only `unpublish/` endpoint. It moves published → submitted, clears `featured`, and keeps `slug` and `publish_date`. Update the workflow diagram at the top of `services.py`.
+  - **Careful:** `_move` checks only the target status. Just allowing published → submitted would let `submit` take a live post down, and let `unpublish` accept a draft. Check the starting status in both.
+  - [ ] Tests: unpublishing a draft or submitted post returns 409; `submit` on a published post still returns 409; a journalist, including the author, gets 403; `featured` is cleared; `slug` and `publish_date` survive unpublish and republish.
 - [ ] Delete: executive-only soft delete (ADR-005).
 - [ ] Filters: `type`, `category`, `status`, `featured`.
 - [ ] Register `Post` in admin.
@@ -234,7 +244,7 @@ Folder: `features/content/`. The biggest slice, and it blocks the frontend, so s
 - [ ] Featured posts.
 - [ ] Browse by category, plus a public list of categories for the frontend's menu.
 - [ ] Image fields return URLs the frontend can use directly. The cover is a signed URL; inline images already have permanent URLs.
-- [ ] Tests: drafts, submitted and deleted posts never appear publicly.
+- [ ] Tests: drafts, submitted and deleted posts never appear publicly, and an unpublished post leaves the lists and returns 404.
 
 #### PR 3: media upload
 
@@ -313,7 +323,6 @@ Folder: `features/committee/`. Small and self-contained: use the content slice a
 
 ## 8. Still open (ask, don't guess)
 
-- ADR-004 (journalists edit only their own drafts) is still to be confirmed with the committee (PRD §14 Q4). Build to it for now.
 - Are there existing articles or past magazine issues to migrate (PRD §14 Q7)?
 - The owner of deployment.
 - The size limit for inline image uploads.
