@@ -2,7 +2,7 @@ BUSEC Blog PRD
 
 # BUSEC Blog: Product Requirements Document
 
-Bells University Student Editorial Committee (BUSEC) · Web Team · Draft v0.1 · October 2026
+Bells University Student Editorial Committee (BUSEC) · Web Team · Draft v0.2 · October 2026
 
 Owner: Demi, Web Dev Lead
 
@@ -46,10 +46,10 @@ BUSEC Blog PRD
 |---|---|---|
 |Reader|Students and the wider<br>public|Read content, browse the committee page,<br>subscribe to the newsletter. No sign-in<br>required.|
 |Journalist|BUSEC writers|Create, write, and edit their content. Submit it<br>for review.|
-|Executive|BUSEC executives|Everything a journalist can do, plus publish<br>content and delete content.|
+|Executive|BUSEC executives|Everything a journalist can do, plus publish,<br>unpublish and delete content.|
 |Site<br>admin|Web team (technical)|Manage accounts, roles, and site settings.|
 
-**Open question:** can journalists edit each other's posts, or only their own? Recommended default: journalists edit only their own drafts; executives can edit anything.
+**Editing rule (decided):** journalists can edit only their own posts, and only while the post is in draft. Once submitted it is locked. If an executive sends it back, it returns to draft and the author can edit again. Executives can edit any post in any status, including published. See ADR-004 in `docs/decisions.md`.
 
 ## 4. Scope
 
@@ -77,7 +77,7 @@ Login for journalists and executives.
 
 - Draft, submitted, and published statuses.
 
-- Executives can publish and delete content.
+- Executives can publish, unpublish and delete content.
 
 - Media upload for images used in posts.
 
@@ -120,6 +120,8 @@ BUSEC Blog PRD
 4. Published content appears on the public site.
 
 5. Only executives can delete. Recommended: deletion is a soft delete, so removed content can be restored if it was a mistake.
+
+6. An executive can unpublish a published piece, which removes it from the public site and returns it to review.
 
 ### 5.3 E-magazine
 
@@ -306,7 +308,7 @@ BUSEC Blog PRD
 
 3. Who owns the editorial workflow and content migration on the editorial side?
 
-4. Can journalists edit only their own posts, or others' too?
+4. ~~Can journalists edit only their own posts, or others' too?~~ **Resolved:** only their own, and only while in draft (see section 3).
 
 5. How is the newsletter sent, and by whom?
 

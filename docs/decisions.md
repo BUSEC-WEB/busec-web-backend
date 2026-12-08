@@ -43,31 +43,33 @@ ADR - Alternative Dispute Resolution.
 
 **Context.** Posts move through draft → submitted → published, or are sent back to draft (PRD §5.2). If `status` were a writable field, any update could skip review or publish without an executive.
 
-**Decision.** `status` is read-only on every serializer. Each transition is its own action endpoint (for example `POST /api/v1/content/posts/{id}/submit/`, `publish/`, `send-back/`) that calls a function in the slice's `services.py`.
+**Decision.** `status` is read-only on every serializer. Each transition is its own action endpoint (for example `POST /api/v1/content/posts/{id}/submit/`, `publish/`, `send-back/`, and `unpublish/`, added by ADR-018) that calls a function in the slice's `services.py`.
 
 **Consequences.**
 
 - The allowed moves live in one place (`features/content/services.py`). A refused move raises `InvalidTransition` and returns `409 Conflict`.
-- Each action carries its own permission: journalists submit, only executives publish or send back.
+- Each action carries its own permission: journalists submit, only executives publish, send back or unpublish.
 - The same pattern applies to any future state machine in another slice.
 
 ## ADR-004: Journalists edit only their own drafts, executives edit anything
 
-**Status:** Accepted as the default; not totally finalised (PRD §3 and §14, open question 4).
+**Status:** Accepted and final. Answers PRD §3 and §14, open question 4.
 
-**Context.** The PRD recommends this default but leaves it open.
+**Context.** The PRD recommended this rule as a default and left it open. It has now been confirmed.
 
 **Decision.**
 
-- A journalist may edit a post only if they are its author and it is a draft.
-- An executive may edit any post in any status.
+- A journalist may edit only their own posts, and only while the post is a draft.
+- Once submitted, a post is locked for its author.
+- If an executive sends it back, it returns to draft and the author can edit it again.
+- An executive may edit any post in any status, including published.
 - Site admins manage accounts through the Django admin and have no content rights.
 
 **Consequences.**
 
 - Views combine `shared.permissions.IsAuthorOrExecutive` (author or executive) with a draft-only check for journalists.
-- Once a journalist submits a post, it is locked for them until an executive sends it back.
-- If the committee chooses otherwise, only the permission check changes. The API shape stays the same.
+- The lock is enforced on the backend (PRD §6), not only hidden in the interface.
+- Changing this rule needs a new ADR that supersedes this one.
 
 ## ADR-005: Soft delete for posts
 
@@ -191,7 +193,7 @@ ADR - Alternative Dispute Resolution.
 
 ## ADR-012: Posts have a slug that is frozen once published
 
-**Status:** Accepted.
+**Status:** Accepted. Clarified by ADR-018: the slug stays frozen if a published post is unpublished.
 
 **Context.** Articles are shared on WhatsApp and X, so URLs should be clean and readable (PRD §6). If a shared URL changes, the old link breaks.
 
@@ -208,7 +210,7 @@ ADR - Alternative Dispute Resolution.
 
 ## ADR-013: Published posts are edited in place, with no unpublish step
 
-**Status:** Accepted. Extends ADR-003 and ADR-004.
+**Status:** Superseded by ADR-018. Editing published posts in place still applies and is restated there.
 
 **Context.** ADR-004 already lets executives edit any post in any status, so typos on live posts can be fixed. The workflow in `features/content/services.py` treats "published" as final. Soft delete (ADR-005) already removes a post from public view in a way that can be undone.
 
@@ -288,3 +290,28 @@ ADR - Alternative Dispute Resolution.
 
 - Because `whitenoise` isn't approved, the deployment must serve the admin and Swagger static files another way, such as the host's static-file feature or a bucket.
 - Error tracking (PRD §9) waits until `sentry-sdk` or an alternative is approved.
+
+## ADR-018: Executives can unpublish a post
+
+**Status:** Accepted. Supersedes ADR-013. Extends ADR-003 and clarifies ADR-012.
+
+**Context.** Under ADR-013 the only way to take a post down was a soft delete (ADR-005). A soft-deleted post is hidden from normal queries, so it can't be fixed while it is down, and restoring it puts it back on the site before it is corrected. Unpublish has the same public effect as delete, which PRD §3 gives to executives.
+
+**Decision.**
+
+- An executive can unpublish a published post, which returns it to **submitted**. No new status is added.
+- Only executives can do this, and only from published. From any other status the API answers `409 Conflict`.
+- The endpoint is `POST /api/v1/content/posts/{id}/unpublish/`, backed by `unpublish` in `features/content/services.py`.
+- The `slug` and `publish_date` are kept. Once a post has been published, its slug never changes again, even if it is later sent back to draft.
+- `featured` is cleared, so a post that is down can't stay on the landing page.
+- This applies to posts only. Magazine issues have no workflow and keep soft delete (ADR-015).
+- Executives still edit published posts in place, and soft delete remains the way to remove a post.
+- Journalists can't unpublish. One who wants a piece pulled asks an executive; a "request takedown" feature is out of scope.
+
+**Consequences.**
+
+- An unpublished post leaves the public lists and returns 404 publicly, but stays in the staff review queue.
+- An executive can edit it and publish it again, or send it back to its author, who can then edit it (ADR-004). Shared links work again once it is republished.
+- `ALLOWED_TRANSITIONS` checks only the target status. Allowing published → submitted there is not enough: `unpublish` must accept only published posts, and `submit` must still refuse them.
+- If the frontend caches or pre-renders pages, it must refresh them, or a stale copy of an unpublished post can linger.
+

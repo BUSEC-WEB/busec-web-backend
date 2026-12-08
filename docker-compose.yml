@@ -1,0 +1,38 @@
+# Local development services only (not for production). Values come from the root .env.
+# See "Local services" in README.md.
+services:
+  minio:
+    image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
+    container_name: busec-minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000" # S3 API (S3_ENDPOINT)
+      - "9001:9001" # web console
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env}
+    volumes:
+      - busec-minio-data:/data
+    networks:
+      - busec-network
+  database:
+    image: postgres:16-alpine
+    container_name: busec-database
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: developer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: postgres
+    volumes:
+      - busec-postgres-data:/var/lib/postgresql/data
+    networks:
+      - busec-network
+
+volumes:
+  busec-minio-data:
+  busec-postgres-data:
+
+networks:
+  busec-network:
+    driver: bridge

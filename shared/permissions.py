@@ -29,7 +29,7 @@ class HasRole(BasePermission):
 
 
 class IsExecutive(HasRole):
-    """Publish, delete, feature content, manage the committee page."""
+    """Publish, unpublish, delete, feature content, manage the committee page."""
 
     allowed_roles = frozenset({User.Role.EXECUTIVE})
 

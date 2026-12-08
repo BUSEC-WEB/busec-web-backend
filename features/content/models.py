@@ -11,8 +11,9 @@ from shared.storage import StorageAlias
 #   preserving whitespace is a rendering concern for the frontend.
 # - featured flag, set by executives (§5.1)
 # - Status flow: draft -> submitted -> published, or sent back (§5.2): sent back = back to draft
-# - Only executives publish/delete; delete is a soft delete (§5.2)
-# - Open question: can journalists edit others' posts? Default: own drafts only (§3)
+# - Executives can unpublish: published -> submitted (§5.2, ADR-018)
+# - Only executives publish/unpublish/delete; delete is a soft delete (§5.2)
+# - Journalists edit only their own drafts (locked once submitted); executives edit any post (§3, ADR-004)
 
 
 class Post(TimeStampedModel, SoftDeleteModel):
