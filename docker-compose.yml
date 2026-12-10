@@ -1,6 +1,27 @@
-# Local development services only (not for production). Values come from the root .env.
-# See "Local services" in README.md.
+# LOCAL DEVELOPMENT ONLY (NOT FOR PRODUCTION). Values come from the root .env. See "Local services" and "Run everything in Docker" in README.md.
 services:
+  api:
+    build: .
+    image: busec-api:dev
+    container_name: busec-api
+    # The .env points at localhost:5432 and localhost:9000. Inside this container, socat forwards those ports to the other containers, so the same .env works here and outside.
+    # Docker, and signed file links keep the localhost:9000 address browsers can open.
+    command: >
+      sh -c "socat TCP-LISTEN:5432,bind=127.0.0.1,fork,reuseaddr TCP:database:5432 &
+      socat TCP-LISTEN:9000,bind=127.0.0.1,fork,reuseaddr TCP:minio:9000 &
+      python manage.py migrate &&
+      python manage.py runserver 0.0.0.0:8000"
+    ports:
+      - "8000:8000" # API, Swagger and admin UI
+    volumes:
+      - .:/app
+    depends_on:
+      database:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - busec-network
   minio:
     image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
     container_name: busec-minio
@@ -26,6 +47,11 @@ services:
       POSTGRES_DB: postgres
     volumes:
       - busec-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U developer -d postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
     networks:
       - busec-network
 

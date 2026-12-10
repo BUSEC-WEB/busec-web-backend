@@ -1,0 +1,13 @@
+.env
+.git
+.github
+.venv
+.vscode
+__pycache__
+*.pyc
+.mypy_cache
+.ruff_cache
+.pytest_cache
+.coverage
+todo.md
+backlog.md

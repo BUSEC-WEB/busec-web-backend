@@ -4,20 +4,208 @@ Django + DRF API for the BUSEC blog (see the PRD). Organised as vertical slices:
 
 ## Requirements
 
-- Python 3.12+
-- [Poetry](https://python-poetry.org/)
-- [Docker](https://docs.docker.com/get-docker/) with Docker Compose, which runs PostgreSQL and MinIO for development (see [Local services](#local-services))
+There are two ways to run the project. Pick one:
+
+- **Everything in Docker (easiest).** You only need [Docker](https://docs.docker.com/get-docker/) with Docker Compose, and `git`. The API, PostgreSQL and MinIO all run in containers, so you don't install Python, Poetry or `make`. See [Run everything in Docker](#run-everything-in-docker).
+- **API on your machine.** Docker runs only PostgreSQL and MinIO, and you run the API with:
+  - Python 3.12+
+  - [Poetry](https://python-poetry.org/), which installs the project's dependencies
+  - `make` and `git`
+
+Install the tools with the steps for your system below. For the Docker-only way, you need only the Docker Desktop and Git steps. Then go to [Setup](#setup).
+
+### macOS
+
+1. Install Apple's command line tools, which include `make` and `git`:
+
+   ```bash
+   xcode-select --install
+   ```
+
+2. Install [Homebrew](https://brew.sh) if you don't have it, then Python and pipx:
+
+   ```bash
+   brew install python@3.12 pipx
+   pipx ensurepath
+   ```
+
+   Close and reopen the terminal so the new path takes effect.
+
+3. Install Poetry:
+
+   ```bash
+   pipx install poetry
+   ```
+
+4. Install [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/), choosing the Apple silicon or Intel download to match your Mac. Open Docker Desktop once and wait until it says it's running. Docker Compose comes with it.
+
+### Windows
+
+There are two ways to work on Windows. **WSL2 is recommended**: you type exactly the same commands as on macOS, and every step in this README works as written. Command Prompt also works, with the limitations listed in [Option B](#option-b-command-prompt).
+
+If you [run everything in Docker](#run-everything-in-docker), most of those limitations go away: you only install Docker Desktop and Git, and `make` runs inside the container. The bucket setup still needs [the Command Prompt steps](#create-the-buckets-from-command-prompt).
+
+#### Option A: WSL2 (recommended)
+
+WSL2 (Windows Subsystem for Linux) runs an Ubuntu system alongside Windows. With this option, every command in this README is typed in the **Ubuntu terminal**, not in PowerShell or Command Prompt.
+
+1. Open **PowerShell as administrator** and install WSL2 with Ubuntu:
+
+   ```powershell
+   wsl --install
+   ```
+
+   Restart Windows when asked. Ubuntu then opens and asks you to create a Linux username and password.
+
+2. Check that Ubuntu runs on WSL **version 2**:
+
+   ```powershell
+   wsl -l -v
+   ```
+
+3. Install [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/). In its settings:
+   - **General**: turn on **Use the WSL 2 based engine**.
+   - **Resources → WSL integration**: turn on integration for **Ubuntu**.
+
+   Docker Desktop must be running whenever you use `docker` in Ubuntu. You don't install Docker inside Ubuntu.
+
+4. In the **Ubuntu terminal**, install Python, pipx, `make` and `git`:
+
+   ```bash
+   sudo apt update
+   sudo apt install -y python3 python3-venv python3-pip pipx make git
+   pipx ensurepath
+   ```
+
+   Check that `python3 --version` shows 3.12 or later; recent Ubuntu versions include it. Close and reopen the terminal.
+
+5. Install Poetry, still in Ubuntu:
+
+   ```bash
+   pipx install poetry
+   ```
+
+6. Clone the repository **inside Ubuntu** (for example in `~/projects`), not under `/mnt/c/`. Files on the Windows drive are much slower from WSL2, and the dev server may not reload when you save. Cloning inside Ubuntu also keeps Linux line endings.
+
+7. To use VS Code, install the **WSL** extension, then run `code .` from the project folder in Ubuntu. VS Code opens connected to WSL2.
+
+Windows browsers reach the API and the MinIO console at `localhost`, as in the links below.
+
+#### Option B: Command Prompt
+
+The app itself runs on Windows: none of its dependencies need Linux. The tooling around it was written for macOS and Linux, so with Command Prompt:
+
+- **No `make`.** Windows doesn't include it. Wherever this README says `make ...`, type the full commands from [Commands without make](#commands-without-make) instead.
+- **Some commands are different.** Use `copy .env.example .env` instead of `cp .env.example .env`. Don't copy the `# ...` comments at the end of command lines: Command Prompt doesn't treat them as comments.
+- **The bucket setup commands don't work as written**, because they use Linux shell quoting. Use [Create the buckets from Command Prompt](#create-the-buckets-from-command-prompt) instead.
+- **It isn't Linux.** File names aren't case sensitive on Windows, but they are on the server, so a wrong-case import can work for you and fail in CI.
+- **Docker Desktop still uses WSL2** behind the scenes to run the containers, so WSL2 is installed either way.
+
+Install the tools:
+
+1. Install [Python 3.12 or later](https://www.python.org/downloads/windows/) with the python.org installer. On its first screen, tick **Add python.exe to PATH**.
+
+2. Install [Git for Windows](https://git-scm.com/downloads/win).
+
+3. Open **Command Prompt** and install pipx, then Poetry:
+
+   ```bat
+   py -m pip install --user pipx
+   py -m pipx ensurepath
+   ```
+
+   Close and reopen Command Prompt, then:
+
+   ```bat
+   pipx install poetry
+   ```
+
+4. Install [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/) and keep the default **Use the WSL 2 based engine** setting. Docker Desktop must be running whenever you use `docker`.
+
+##### Commands without make
+
+Run these from the project folder. Each one does the same as the `make` command in the first column.
+
+| Instead of | Type |
+| --- | --- |
+| `make run` | `poetry run python manage.py runserver` |
+| `make test` | `poetry run pytest` |
+| `make coverage` | `poetry run coverage run -m pytest && poetry run coverage report` |
+| `make lint` | `poetry run ruff check --fix . && poetry run ruff format . && poetry run mypy .` |
+| `make migrate` | `poetry run python manage.py migrate` |
+| `make seed PASSWORD=<pick-one>` | `poetry run python manage.py seed --password <pick-one>` |
+
+### Check the tools
+
+In the macOS terminal or the Ubuntu terminal (WSL2):
+
+```bash
+python3 --version          # 3.12 or later
+poetry --version
+docker --version
+docker compose version
+make --version
+```
+
+In Command Prompt:
+
+```bat
+python --version
+poetry --version
+docker --version
+docker compose version
+```
+
+If Poetry picks an older Python, point it at 3.12 from the project folder: `poetry env use python3.12` on macOS and WSL2, or `poetry env use <path to python.exe>` in Command Prompt (`py -3.12 -c "import sys; print(sys.executable)"` prints the path).
 
 ## Setup
 
+Start by copying the example settings and filling in your values (`copy` instead of `cp` in Command Prompt):
+
 ```bash
-cp .env.example .env               # then fill in your values
-docker compose up -d               # PostgreSQL and MinIO (create the buckets once, see below)
-poetry install                     # runtime and dev dependencies
-make migrate                       # create the database tables
-make seed PASSWORD=<pick-one>      # dev data: test_executive, test_journalist, sample posts
-make run                           # API on http://127.0.0.1:8000
+cp .env.example .env
 ```
+
+### Run everything in Docker
+
+```bash
+docker compose up -d               # API, PostgreSQL and MinIO
+```
+
+The first run builds the API image, which takes several minutes. Later runs start in seconds. Then create the buckets once (see [Create the buckets](#create-the-buckets-once)).
+
+- The API runs the migrations each time it starts, then serves on <http://localhost:8000>.
+- Your project folder is mounted into the container, so when you save a file, the server reloads on its own.
+- Run any other command inside the container with `docker compose exec api <command>`:
+
+  ```bash
+  docker compose exec api make seed PASSWORD=<pick-one>      # dev data
+  docker compose exec api make test                          # tests
+  docker compose exec api make lint                          # ruff and mypy
+  docker compose exec api python manage.py createsuperuser   # admin account
+  docker compose exec api python manage.py makemigrations <slice>
+  docker compose logs -f api                                 # the server's output
+  ```
+
+  These work in Command Prompt too, because `make` runs inside the container.
+- **After `pyproject.toml` or `poetry.lock` changes** (someone added a dependency), rebuild the image: `docker compose up -d --build`.
+- The `.env` is the same for both ways of running. Inside the container, `localhost:5432` and `localhost:9000` are forwarded to the database and MinIO containers, so file links still use `localhost:9000`, which your browser can open.
+
+### API on your machine
+
+```bash
+docker compose up -d database minio   # only PostgreSQL and MinIO (create the buckets once, see below)
+poetry install                        # runtime and dev dependencies
+make migrate                          # create the database tables
+make seed PASSWORD=<pick-one>         # dev data: test_executive, test_journalist, sample posts
+make run                              # API on http://127.0.0.1:8000
+```
+
+Name the two services in `docker compose up`, or the API container starts too and takes port 8000. If it's already running, stop it with `docker compose stop api`.
+
+### Links
+
+Either way, the API is at port 8000:
 
 - Swagger UI: <http://127.0.0.1:8000/api/docs/> (click **Authorize** and paste an access token from `POST /api/v1/accounts/login/`)
 - Admin: <http://127.0.0.1:8000/admin/> (create an account with `poetry run python manage.py createsuperuser`)
@@ -26,10 +214,11 @@ make run                           # API on http://127.0.0.1:8000
 
 ## Local services
 
-[docker-compose.yml](docker-compose.yml) runs the two services needed for development. It is not for production.
+[docker-compose.yml](docker-compose.yml) runs the services needed for development. It is not for production. The API's image is built from the [Dockerfile](Dockerfile), which is also for development only.
 
 | Service | Container | Address |
 | --- | --- | --- |
+| API (Django) | `busec-api` | <http://localhost:8000> |
 | PostgreSQL 16 | `busec-database` | `localhost:5432` (user `developer`, database `postgres`) |
 | MinIO S3 API | `busec-minio` | `localhost:9000` |
 | MinIO web console | `busec-minio` | <http://localhost:9001> |
@@ -40,18 +229,19 @@ Compose reads these from your `.env`, and refuses to start if one is missing:
 - `S3_ACCESS_KEY` and `S3_SECRET_KEY`: become MinIO's admin user and password (the password needs at least 8 characters). Sign in to the web console with them.
 
 ```bash
-docker compose up -d       # start
-docker compose ps          # check both are running
-docker compose stop        # stop, keeping your data
+docker compose up -d                  # start everything
+docker compose up -d database minio   # start only PostgreSQL and MinIO
+docker compose ps                     # check what's running
+docker compose stop                   # stop, keeping your data
 ```
 
 Data lives in Docker volumes and survives restarts. `docker compose down -v` **deletes** the database and every uploaded file. PostgreSQL applies `POSTGRES_PASSWORD` only when its volume is first created, so changing it later doesn't change the password of an existing database.
 
-If a port is already in use, stop the other container or service that holds 5432, 9000 or 9001.
+If a port is already in use, stop the other container or service that holds 8000, 5432, 9000 or 9001. `docker ps` lists containers from other projects that may be holding them.
 
 ### Create the buckets (once)
 
-The app never creates buckets, and uploads fail until they exist. With the services running, run these from the project root in bash or zsh (Git Bash on Windows). The bucket names must match the `S3_*_BUCKET` values in your `.env`; change them in the commands if yours differ.
+The app never creates buckets, and uploads fail until they exist. With the services running, run these from the project root in the macOS terminal, or the Ubuntu terminal on Windows (WSL2). In Command Prompt, use [the steps below](#create-the-buckets-from-command-prompt) instead. The bucket names must match the `S3_*_BUCKET` values in your `.env`; change them in the commands if yours differ.
 
 1. Sign the MinIO client (`mc`, included in the container) in. It reads the credentials from the container, so you don't type them:
 
@@ -83,6 +273,34 @@ The app never creates buckets, and uploads fail until they exist. With the servi
    ```
 
 Leave `busec-blog-magazines` and `busec-blog-cover-images` private: the API hands out signed links for them.
+
+#### Create the buckets from Command Prompt
+
+Command Prompt can't run the commands above, because of their Linux shell quoting. Instead, open a Linux shell **inside the MinIO container** and run the same steps there.
+
+1. From the project folder, with the services running:
+
+   ```bat
+   docker compose exec minio sh
+   ```
+
+   The prompt changes to the container's shell.
+
+2. Type these lines in that shell, one at a time. The policy file (from `cat` to `JSON`) is pasted as one block:
+
+   ```sh
+   mc alias set local http://localhost:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+   mc mb --ignore-existing local/busec-blog-magazines local/busec-blog-cover-images local/busec-blog-public-media
+   cat > /tmp/public-read.json <<JSON
+   {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::busec-blog-public-media/*"]}]}
+   JSON
+   mc anonymous set-json /tmp/public-read.json local/busec-blog-public-media
+   mc anonymous get-json local/busec-blog-public-media
+   ```
+
+   The last line should show a single `s3:GetObject` rule.
+
+3. Type `exit` to return to Command Prompt.
 
 ## Environment variables
 
