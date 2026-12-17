@@ -17,4 +17,4 @@ def test_rejects_a_file_that_is_not_a_pdf():
 def test_rejects_a_pdf_over_25_mb():
     big = SimpleUploadedFile("a.pdf", b"%PDF-" + b"0" * MAX_PDF_BYTES)
     with pytest.raises(ValidationError):
-        validate_pdf(big) # type: ignore
+        validate_pdf(big)  # type: ignore

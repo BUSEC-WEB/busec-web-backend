@@ -1,6 +1,6 @@
 from django.db import models
 
-from shared.models import SoftDeleteModel,TimeStampedModel
+from shared.models import SoftDeleteModel, TimeStampedModel
 from shared.storage import StorageAlias
 
 # PRD requirements for this slice:

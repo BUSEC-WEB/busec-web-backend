@@ -11,7 +11,7 @@ class MagazineIssueFactory(DjangoModelFactory[MagazineIssue]):  # type: ignore[r
     class Meta:  # type: ignore
         model = MagazineIssue
 
-    title: str = Sequence(lambda n: f"Issue {n}")  # type: ignore[reportUnknownVariableType, reportUnknownLambdaType]
+    title = Sequence(lambda n: f"Issue {n}")
     cover: Any = FileField(filename="cover.jpg", data=b"cover")  # type: ignore[reportUnknownVariableType]
     issue_date = datetime.date(2026, 1, 1)
     description = "A test issue."

@@ -31,7 +31,7 @@ USERS = {
 def make_client(role: str) -> APIClient:
     client = APIClient()
     if role != "reader":
-        client.force_authenticate(user=USERS[role]())
+        client.force_authenticate(user=USERS[role].create())
     return client
 
 
@@ -47,9 +47,10 @@ def payload(pdf_bytes: bytes = b"%PDF-1.4 test") -> dict:
 
 # Reading is public
 
+
 def test_reader_can_list_newest_first() -> None:
-    MagazineIssueFactory(title="Old", issue_date=datetime.date(2025, 1, 1))
-    MagazineIssueFactory(title="New", issue_date=datetime.date(2026, 1, 1))
+    MagazineIssueFactory.create(title="Old", issue_date=datetime.date(2025, 1, 1))
+    MagazineIssueFactory.create(title="New", issue_date=datetime.date(2026, 1, 1))
     response = APIClient().get(URL)
     assert response.status_code == 200
     data = response.json()
@@ -58,17 +59,18 @@ def test_reader_can_list_newest_first() -> None:
 
 
 def test_reader_can_retrieve_an_issue() -> None:
-    issue = MagazineIssueFactory()
+    issue = MagazineIssueFactory.create()
     assert APIClient().get(f"{URL}{issue.pk}/").status_code == 200
 
 
 def test_deleted_issue_is_hidden_from_the_public() -> None:
-    issue = MagazineIssueFactory()
+    issue = MagazineIssueFactory.create()
     issue.soft_delete()
     assert APIClient().get(f"{URL}{issue.pk}/").status_code == 404
 
 
 # Create: executive only
+
 
 @pytest.mark.parametrize(
     ("role", "expected"),
@@ -89,18 +91,20 @@ def test_create_rejects_a_non_pdf() -> None:
 
 # Edit: executive only
 
+
 @pytest.mark.parametrize(
     ("role", "expected"),
     [("reader", 401), ("journalist", 403), ("site_admin", 403), ("executive", 200)],
     ids=lambda v: str(v),
 )
 def test_edit_issue(role: str, expected: int) -> None:
-    issue = MagazineIssueFactory()
+    issue = MagazineIssueFactory.create()
     response = make_client(role).patch(f"{URL}{issue.pk}/", {"title": "Changed"})
     assert response.status_code == expected
 
 
 # Delete: executive only, and it is a soft delete
+
 
 @pytest.mark.parametrize(
     ("role", "expected"),
@@ -108,13 +112,13 @@ def test_edit_issue(role: str, expected: int) -> None:
     ids=lambda v: str(v),
 )
 def test_delete_issue(role: str, expected: int) -> None:
-    issue = MagazineIssueFactory()
+    issue = MagazineIssueFactory.create()
     response = make_client(role).delete(f"{URL}{issue.pk}/")
     assert response.status_code == expected
 
 
 def test_delete_keeps_the_row() -> None:
-    issue = MagazineIssueFactory()
+    issue = MagazineIssueFactory.create()
     make_client("executive").delete(f"{URL}{issue.pk}/")
     # The row is hidden from the default manager due to soft deletion (not actually removed from the database)
     assert not MagazineIssue.objects.filter(pk=issue.pk).exists()
@@ -123,20 +127,21 @@ def test_delete_keeps_the_row() -> None:
 
 # Restore: executive only
 
+
 @pytest.mark.parametrize(
     ("role", "expected"),
     [("reader", 401), ("journalist", 403), ("site_admin", 403), ("executive", 200)],
     ids=lambda v: str(v),
 )
 def test_restore_issue(role: str, expected: int) -> None:
-    issue = MagazineIssueFactory()
+    issue = MagazineIssueFactory.create()
     issue.soft_delete()
     response = make_client(role).post(f"{URL}{issue.pk}/restore/")
     assert response.status_code == expected
 
 
 def test_restore_brings_the_issue_back() -> None:
-    issue = MagazineIssueFactory()
+    issue = MagazineIssueFactory.create()
     issue.soft_delete()
     make_client("executive").post(f"{URL}{issue.pk}/restore/")
     assert MagazineIssue.objects.filter(pk=issue.pk).exists()

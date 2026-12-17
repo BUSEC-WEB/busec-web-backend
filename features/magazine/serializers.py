@@ -1,4 +1,4 @@
-from typing import Protocol
+from typing import Any, ClassVar, Protocol
 
 from rest_framework import serializers  # type: ignore[import-not-found]
 
@@ -10,11 +10,9 @@ MAX_PDF_BYTES = 25 * 1024 * 1024  # 25 MB, the magazine's own cap
 class UploadedPDF(Protocol):
     size: int
 
-    def read(self, size: int = -1) -> bytes:
-        ...
+    def read(self, size: int = -1) -> bytes: ...
 
-    def seek(self, offset: int, whence: int = 0) -> int:
-        ...
+    def seek(self, offset: int, whence: int = 0) -> int: ...
 
 
 def validate_pdf(file: UploadedPDF) -> None:
@@ -40,4 +38,4 @@ class MagazineIssueSerializer(serializers.ModelSerializer):  # type: ignore[repo
             "updated_at",
         )
         read_only_fields = ("id", "created_at", "updated_at")
-        extra_kwargs = {"pdf": {"validators": [validate_pdf]}}
+        extra_kwargs: ClassVar[dict[str, Any]] = {"pdf": {"validators": [validate_pdf]}}
