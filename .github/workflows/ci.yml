@@ -76,18 +76,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-      minio:
-        image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
-        env:
-          MINIO_ROOT_USER: ci-access-key
-          MINIO_ROOT_PASSWORD: ci-secret-key
-        ports: ["9000:9000"]
-        options: >-
-          --health-cmd "curl -f http://localhost:9000/minio/health/live"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
     env:
       DATABASE_URL: postgresql://developer:AH1W4MYUWxQ9xBXu@localhost:5432/postgres
       POSTGRES_USER: developer
@@ -123,6 +111,13 @@ jobs:
 
       - name: Create S3 buckets
         run: |
+          docker run -d --name ci-minio \
+            -p 9000:9000 \
+            -e MINIO_ROOT_USER=ci-access-key \
+            -e MINIO_ROOT_PASSWORD=ci-secret-key \
+            dappros/minio:RELEASE.2025-09-07T16-13-09Z \
+            server /data --console-address ':9001'
+
           poetry run python - <<'PY'
           import time
 
