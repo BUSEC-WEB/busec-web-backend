@@ -75,6 +75,17 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      minio:
+        image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
+        env:
+          MINIO_ROOT_USER: ci-access-key
+          MINIO_ROOT_PASSWORD: ci-secret-key
+        ports: ["9000:9000"]
+        options: >-
+          --health-cmd "curl -f http://localhost:9000/minio/health/live"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     env:
       DATABASE_URL: postgresql://developer:AH1W4MYUWxQ9xBXu@localhost:5432/postgres
@@ -108,6 +119,44 @@ jobs:
 
       - name: Install dependencies
         run: poetry install --no-root
+
+      - name: Create S3 buckets
+        run: |
+          poetry run python - <<'PY'
+          import time
+
+          import boto3
+          from botocore.exceptions import EndpointConnectionError, ClientError
+
+          s3 = boto3.client(
+              "s3",
+              endpoint_url="http://localhost:9000",
+              aws_access_key_id="ci-access-key",
+              aws_secret_access_key="ci-secret-key",
+              region_name="us-east-1",
+          )
+          buckets = [
+              "ci-magazine",
+              "ci-cover-images",
+              "ci-public-media",
+          ]
+          for attempt in range(30):
+              try:
+                  s3.list_buckets()
+                  break
+              except EndpointConnectionError:
+                  if attempt == 29:
+                      raise RuntimeError("MinIO did not become ready on localhost:9000")
+                  time.sleep(1)
+
+          for bucket in buckets:
+              try:
+                  s3.create_bucket(Bucket=bucket)
+              except ClientError as error:
+                  code = error.response["Error"]["Code"]
+                  if code not in {"BucketAlreadyOwnedByYou", "BucketAlreadyExists"}:
+                      raise
+          PY
 
       - name: Check for missing migrations
         run: poetry run python manage.py makemigrations --check --dry-run
