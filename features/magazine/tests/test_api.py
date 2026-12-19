@@ -8,6 +8,7 @@ import datetime
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
+from urllib.parse import parse_qs, urlparse
 
 from features.accounts.factories import (
     ExecutiveFactory,
@@ -145,3 +146,17 @@ def test_restore_brings_the_issue_back() -> None:
     issue.soft_delete()
     make_client("executive").post(f"{URL}{issue.pk}/restore/")
     assert MagazineIssue.objects.filter(pk=issue.pk).exists()
+
+
+# This regression test checks the anonymous API response for signed URLs
+def test_issue_serializes_signed_cover_and_pdf_urls() -> None:
+    issue = MagazineIssueFactory.create()
+    response = APIClient().get(f"{URL}{issue.pk}/")
+
+    assert response.status_code == 200
+    data = response.json()
+
+    for field in ("cover", "pdf"):
+        query = parse_qs(urlparse(data[field]).query)
+        assert "X-Amz-Signature" in query
+        assert query["X-Amz-Expires"] == ["3600"]
