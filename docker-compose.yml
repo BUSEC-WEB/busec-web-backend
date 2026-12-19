@@ -5,7 +5,7 @@ services:
     image: busec-api:dev
     container_name: busec-api
     # The .env points at localhost:5432 and localhost:9000. Inside this container, socat forwards those ports to the other containers, so the same .env works here and outside.
-    # Docker, and signed file links keep the localhost:9000 address browsers can open.
+    # Docker, and signed file links keep the localhost:9000 address browsers can open. Thus, migratinos reach the database on 5432 using socat.
     command: >
       sh -c "socat TCP-LISTEN:5432,bind=127.0.0.1,fork,reuseaddr TCP:database:5432 &
       socat TCP-LISTEN:9000,bind=127.0.0.1,fork,reuseaddr TCP:minio:9000 &

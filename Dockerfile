@@ -13,7 +13,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:/opt/poetry/bin:$PATH"
 
 # socat forwards the container's localhost ports to the database and MinIO containers,
-# so the same .env works in and out of Docker.Saves a lot of onboarding friction. make runs the Makefile commands.
+# so the same .env works in and out of Docker. Saves a lot of onboarding friction. make runs the Makefile commands.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends socat make \
     && rm -rf /var/lib/apt/lists/*
