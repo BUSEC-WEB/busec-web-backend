@@ -4,11 +4,11 @@
 # pyright: reportUnknownLambdaType=false, reportMissingTypeArgument=false
 
 import datetime
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
-from urllib.parse import parse_qs, urlparse
 
 from features.accounts.factories import (
     ExecutiveFactory,

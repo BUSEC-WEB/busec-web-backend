@@ -4,9 +4,17 @@ from django.core.files.storage import InMemoryStorage
 from features.magazine.models import MagazineIssue
 
 
-@pytest.fixture(autouse=True)  # type: ignore[misc]
+class SignedInMemoryStorage(InMemoryStorage):
+    def url(self, name: str) -> str:  # type: ignore
+        return f"{super().url(name)}?X-Amz-Signature=test&X-Amz-Expires=3600"
+
+
+@pytest.fixture(autouse=True)
 def in_memory_storage(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep uploads in memory so these tests need no running S3 or MinIO."""
     for name in ("cover", "pdf"):
         field = MagazineIssue._meta.get_field(name)
-        monkeypatch.setattr(field, "storage", InMemoryStorage(base_url="/media/"))
+        monkeypatch.setattr(
+            field,
+            "storage",
+            SignedInMemoryStorage(base_url="/media/"),
+        )
