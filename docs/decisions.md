@@ -156,7 +156,7 @@ ADR - Alternative Dispute Resolution.
 **Decision.**
 
 - **Pillow** is the system's image processor. No other image library is used.
-- Uploaded images are resized with Pillow to at most 1600px wide and re-encoded at about 80% quality. Files that aren't real images are rejected.
+- Uploaded images are resized with Pillow to at most 1600px wide and preserve their source format. JPEG and WebP use quality 80; PNG remains lossless and is optimized; other supported formats use Pillow's format-specific defaults. Files that aren't real images are rejected.
 - The resize helper lives in `shared/`, because content and committee both use it (ADR-002). Every image upload (cover images, inline images, committee photos) goes through it.
 - Uploads over the size cap are refused before processing (ADR-020).
 - Alt text is required: `Post.cover_alt_text` whenever a cover image is set, and `Media.alt_text` on every inline image.
@@ -338,7 +338,7 @@ ADR - Alternative Dispute Resolution.
 
 **Status:** Accepted. Extends ADR-009.
 
-**Context.** Cover images, inline images and committee photos all go through the same Pillow pipeline (ADR-009): resized to 1600px wide at about 80% quality. A size cap is only a safety guard before that processing.
+**Context.** Cover images, inline images and committee photos all go through the same Pillow pipeline (ADR-009): resized to at most 1600px wide while preserving the source format; JPEG and WebP use quality 80, PNG is optimized losslessly, and other supported formats use Pillow's format-specific defaults. A size cap is only a safety guard before that processing.
 
 **Decision.**
 
