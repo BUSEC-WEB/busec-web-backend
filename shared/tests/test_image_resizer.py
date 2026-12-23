@@ -5,6 +5,7 @@ from PIL import Image
 
 from shared.image_resizer import resize_image
 
+
 def make_image(width: int, height: int, fmt: str = "JPEG") -> io.BytesIO:
     buf = io.BytesIO()
     Image.new("RGB", (width, height), color="blue").save(buf, format=fmt)
