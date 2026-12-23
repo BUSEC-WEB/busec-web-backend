@@ -3,7 +3,7 @@ from rest_framework import serializers
 from .models import Member
 
 
-class MemberSerializer(serializers.ModelSerializer):
+class MemberSerializer(serializers.ModelSerializer[Member]):
     tenure_label = serializers.CharField(read_only=True)
 
     class Meta:

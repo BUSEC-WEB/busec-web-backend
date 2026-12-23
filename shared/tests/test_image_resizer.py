@@ -72,7 +72,7 @@ def test_png_preserves_transparency_with_lossless_optimization(monkeypatch):
     with Image.open(io.BytesIO(result)) as img:
         assert img.format == "PNG"
         assert img.mode == "RGBA"
-        assert list(img.getdata()) == list(original.getdata())
+        assert list(img.get_flattened_data()) == list(original.get_flattened_data())
 
 
 def test_rejects_file_over_max_image_upload_bytes(settings):
