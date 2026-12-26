@@ -1,8 +1,11 @@
-from django.urls import URLPattern, URLResolver
-from rest_framework.routers import SimpleRouter
+from django.urls import path
+
+from .views import MemberDetailView, MemberListCreateView, MemberTenureYearsView
 
 app_name = "committee"
 
-router = SimpleRouter()
-
-urlpatterns: list[URLResolver | URLPattern] = [*router.urls]
+urlpatterns = [
+    path("members/", MemberListCreateView.as_view(), name="member-list-create"),
+    path("members/years/", MemberTenureYearsView.as_view(), name="member-years"),
+    path("members/<int:pk>/", MemberDetailView.as_view(), name="member-detail"),
+]

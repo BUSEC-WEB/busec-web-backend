@@ -77,7 +77,7 @@ These were decided by the backend lead and are recorded with their reasons as AD
 | Public images | A new **public** S3 bucket, storage alias `public_media`, env var `S3_PUBLIC_MEDIA_BUCKET`. URLs are permanent, not signed. Used for images inside posts and for committee photos. |
 | Private files | The existing `cover_images` and `magazine_pdfs` buckets stay private, with signed URLs that expire after 1 hour (ADR-007). |
 | Image processor | **Pillow** is the system's only image processor (ADR-009). Don't add another image library. |
-| Image compression | Done in the backend with Pillow when an image is uploaded: resize to at most **1600px wide** and re-encode at about **80% quality**. Files that aren't real images are rejected. The resize helper lives in `shared/` because content and committee both use it. Cover images, inline images and committee photos all go through it. |
+| Image compression | Done in the backend with Pillow when an image is uploaded: resize to at most **1600px wide** and preserve the source format. JPEG and WebP use quality **80**; PNG remains lossless and is optimized; other supported formats use Pillow's format-specific defaults. Files that aren't real images are rejected. The resize helper lives in `shared/` because content and committee both use it. Cover images, inline images and committee photos all go through it. |
 | Image size cap | One cap for **every** image upload: **5 MB**, read from `settings.MAX_IMAGE_UPLOAD_BYTES` (already in `config/settings.py`). Larger files are refused with a validation error before Pillow opens them. Never hard-code a limit in a slice (ADR-020). Magazine PDFs keep their own 25 MB cap (section 3.5). |
 | Alt text | Required whenever an image is set (see content and media below). |
 | Soft delete | Used for posts **and** magazine issues (`shared.models.SoftDeleteModel`). |
@@ -204,7 +204,7 @@ Part 1, done by Daniel and merged into `development` (PR #6):
 Part 2, owned by **Jesutofunmi** (assigned 2026-11-28), one small PR before the committee work:
 
 - [ ] Add `Pillow` to `pyproject.toml` and `poetry.lock`.
-- [ ] Add the image resize helper to `shared/` (1600px maximum width, about 80% quality, rejects files that aren't images, and rejects files over `settings.MAX_IMAGE_UPLOAD_BYTES` before opening them), with tests in `shared/tests/`.
+- [ ] Add the image resize helper to `shared/` (1600px maximum width; preserve source format, using quality 80 for JPEG/WebP and lossless optimization for PNG; reject files that aren't images and files over `settings.MAX_IMAGE_UPLOAD_BYTES` before opening them), with tests in `shared/tests/`.
 
 **Everyone**, to set up your own machine:
 
